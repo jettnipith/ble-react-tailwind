@@ -1,368 +1,630 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Swal from 'sweetalert2';
+import { normalizeUuid, parseTelemetry } from './lib/telemetry';
 import './styles.css';
 
-const tags = [
+const DEFAULT_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const DEFAULT_CHARACTERISTIC = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const metrics = [
+  { key: 'soil', title: 'ความชื้นของดิน', unit: '%', icon: '◒', color: 'purple' },
+  { key: 'air', title: 'ความชื้นอากาศ', unit: '%', icon: '≋', color: 'pink' },
   {
-    tag: '<h1> – <h6>',
-    name: 'Heading',
-    category: 'ข้อความ',
-    description:
-      'กำหนดหัวข้อจากระดับใหญ่ไปเล็ก โดย h1 เป็นหัวข้อหลัก และ h6 เป็นหัวข้อย่อยระดับสุดท้าย',
-    code: '<h1>Hello World</h1>',
-    note: 'ใช้ h1 เป็นหัวข้อหลักของหน้า และเรียงระดับหัวข้อให้สอดคล้องกับเนื้อหา',
-    demo: (
-      <div>
-        <h1 className="demo-heading">Hello World</h1>
-        <h2 className="demo-subheading">เรียนรู้ไปด้วยกัน</h2>
-        <h3 className="demo-smallheading">เริ่มต้นจาก HTML</h3>
-      </div>
-    ),
-  },
-  {
-    tag: '<p>',
-    name: 'Paragraph',
-    category: 'ข้อความ',
-    description:
-      'แสดงข้อความแบบย่อหน้า เหมาะสำหรับเนื้อหา คำอธิบาย และเรื่องราวบนหน้าเว็บ',
-    code: '<p>Welcome</p>',
-    note: 'แต่ละย่อหน้าจะขึ้นบรรทัดใหม่ และมีระยะห่างตามสไตล์ที่กำหนด',
-    demo: (
-      <p>
-        Welcome 👋
-        <br />
-        ยินดีต้อนรับสู่โลกของการสร้างเว็บไซต์
-      </p>
-    ),
-  },
-  {
-    tag: '<div>',
-    name: 'Division',
-    category: 'โครงสร้าง',
-    description: 'จัดกลุ่มองค์ประกอบเพื่อสร้าง Layout และกำหนดสไตล์ให้กับเนื้อหาภายในกลุ่ม',
-    code: '<div>Content</div>',
-    note: 'div เป็นกล่องแบบ block ใช้ร่วมกับ CSS เพื่อจัดวางองค์ประกอบ',
-    demo: (
-      <div className="demo-box">
-        <span className="box-label">div</span>
-        <div>Content</div>
-        <small>องค์ประกอบในกล่องเดียวกัน</small>
-      </div>
-    ),
-  },
-  {
-    tag: '<span>',
-    name: 'Inline text',
-    category: 'ข้อความ',
-    description: 'จัดการข้อความหรือองค์ประกอบภายในบรรทัด เช่น เปลี่ยนสีข้อความบางคำ',
-    code: '<span>Text</span>',
-    note: 'span เป็นองค์ประกอบแบบ inline จึงไม่เริ่มบรรทัดใหม่ด้วยตัวเอง',
-    demo: (
-      <p>
-        เติมสีสันให้ <span className="highlight">Text</span> ในบรรทัดเดียวกัน
-      </p>
-    ),
-  },
-  {
-    tag: '<a>',
-    name: 'Anchor',
-    category: 'สื่อและลิงก์',
-    description: 'สร้างลิงก์เชื่อมโยงไปยังหน้าเว็บอื่น หรือส่วนต่าง ๆ ภายในหน้าเดียวกัน',
-    code: '<a href="#top">Home</a>',
-    note: 'href ระบุปลายทาง ตัวอย่างนี้พากลับไปด้านบนของหน้า',
-    demo: (
-      <a className="demo-link" href="#top">
-        Home ↗
-      </a>
-    ),
-  },
-  {
-    tag: '<img>',
-    name: 'Image',
-    category: 'สื่อและลิงก์',
-    description:
-      'แสดงรูปภาพ โดยใช้ src ระบุตำแหน่งไฟล์ และ alt อธิบายภาพสำหรับการเข้าถึง',
-    code: '<img src="/photo.svg"\n     alt="ภูเขายามเย็น">',
-    note: 'img ไม่มีแท็กปิด และควรเขียน alt ให้สื่อความหมายของภาพ',
-    demo: (
-      <img
-        className="demo-image"
-        src="/photo.svg"
-        alt="ภาพประกอบภูเขาสีม่วงและพระอาทิตย์ยามเย็น"
-      />
-    ),
-  },
-  {
-    tag: '<input>',
-    name: 'Input',
-    category: 'ฟอร์ม',
-    description: 'รับข้อมูลจากผู้ใช้ เช่น ข้อความ อีเมล รหัสผ่าน หรือตัวเลือกต่าง ๆ',
-    code: '<input type="text"\n       placeholder="พิมพ์ชื่อของคุณ">',
-    note: 'ลองพิมพ์ข้อความในช่องด้านบน และใช้ label เพื่อบอกชื่อช่องกรอก',
-    demo: (
-      <label className="demo-label">
-        ชื่อของคุณ
-        <input className="demo-input" type="text" placeholder="พิมพ์ชื่อของคุณ" />
-      </label>
-    ),
-  },
-  {
-    tag: '<button>',
-    name: 'Button',
-    category: 'ฟอร์ม',
-    description: 'สร้างปุ่มสำหรับสั่งงาน เช่น ยืนยันข้อมูล เปิดหน้าต่าง หรือเปลี่ยนสถานะ',
-    code: '<button type="button">\n  Submit\n</button>',
-    note: 'ใน React ใช้ onClick เพื่อกำหนดสิ่งที่จะเกิดขึ้นเมื่อกดปุ่ม',
-    demo: (
-      <button
-        className="primary-button"
-        type="button"
-        onClick={() =>
-          Swal.fire({
-            title: 'เก่งมาก! 🎉',
-            text: 'คุณเรียกใช้งานปุ่มด้วย onClick สำเร็จแล้ว',
-            icon: 'success',
-            confirmButtonText: 'เข้าใจแล้ว',
-            confirmButtonColor: '#c13584',
-          })
-        }
-      >
-        Submit
-      </button>
-    ),
-  },
-  {
-    tag: '<form>',
-    name: 'Form',
-    category: 'ฟอร์ม',
-    description: 'จัดกลุ่มและส่งข้อมูลจากผู้ใช้ โดยมีช่องรับข้อมูลและปุ่มสำหรับส่งฟอร์ม',
-    code: '<form onSubmit={handleSubmit}>\n  <input name="name" required />\n  <button>ส่งข้อมูล</button>\n</form>',
-    note: 'ตัวอย่างใช้ preventDefault() เพื่อไม่ให้หน้ารีโหลด และแสดงผลในหน้าเว็บเท่านั้น',
-    demo: <DemoForm />,
-  },
-  {
-    tag: '<table>',
-    name: 'Table',
-    category: 'โครงสร้าง',
-    description: 'แสดงข้อมูลในรูปแบบตาราง แบ่งเป็นแถวและคอลัมน์เพื่อให้อ่านเปรียบเทียบง่าย',
-    code: '<table>\n  <tbody>\n    <tr><td>HTML</td><td>โครงสร้าง</td></tr>\n  </tbody>\n</table>',
-    note: 'tr คือแถว, th คือเซลล์หัวตาราง และ td คือเซลล์ข้อมูล',
-    demo: (
-      <table className="demo-table">
-        <thead>
-          <tr>
-            <th>ภาษา</th>
-            <th>หน้าที่</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>HTML</td>
-            <td>โครงสร้าง</td>
-          </tr>
-          <tr>
-            <td>CSS</td>
-            <td>ตกแต่ง</td>
-          </tr>
-          <tr>
-            <td>JavaScript</td>
-            <td>การทำงาน</td>
-          </tr>
-        </tbody>
-      </table>
-    ),
+    key: 'temperature',
+    title: 'อุณหภูมิอากาศ',
+    unit: '°C',
+    icon: '♨',
+    color: 'orange',
   },
 ];
-function DemoForm() {
-  function submit(event) {
-    event.preventDefault();
-    const name = new FormData(event.currentTarget).get('name').trim();
-    if (!name)
-      return Swal.fire({
-        icon: 'info',
-        text: 'กรุณากรอกชื่อของคุณ',
-        confirmButtonColor: '#c13584',
-      });
-    Swal.fire({
-      title: 'ส่งข้อมูลสำเร็จ',
-      text: `สวัสดี ${name} 👋 นี่คือตัวอย่างการรับข้อมูลด้วย form`,
-      icon: 'success',
-      confirmButtonText: 'เข้าใจแล้ว',
-      confirmButtonColor: '#c13584',
-    });
-  }
-  return (
-    <form onSubmit={submit} className="demo-form">
-      <label className="demo-label">
-        ลองแนะนำตัว
-        <input
-          className="demo-input"
-          name="name"
-          placeholder="ชื่อของคุณ"
-          required
-          maxLength={80}
-        />
-      </label>
-      <button className="primary-button">ส่งข้อมูล</button>
-    </form>
-  );
-}
-function App() {
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('ทั้งหมด');
-  const filtered = tags.filter(
-    (item) =>
-      (category === 'ทั้งหมด' || item.category === category) &&
-      `${item.tag} ${item.name} ${item.description}`
-        .toLowerCase()
-        .includes(query.toLowerCase().trim()),
-  );
+const formatTime = (value) => new Date(value).toLocaleTimeString('th-TH');
+const formatNumber = (value) =>
+  value.toLocaleString('th-TH', { maximumFractionDigits: 2 });
+const showError = (text) =>
+  Swal.fire({
+    icon: 'error',
+    title: 'ดำเนินการไม่สำเร็จ',
+    text,
+    confirmButtonText: 'เข้าใจแล้ว',
+    confirmButtonColor: '#c13584',
+  });
+
+function TrendChart({ records, metric }) {
+  const values = records.map((record) => record[metric.key]);
+  const min = metric.key === 'temperature' ? Math.min(...values, 0) : 0;
+  const max = metric.key === 'temperature' ? Math.max(...values, 40) : 100;
+  const points = values
+    .map(
+      (value, index) =>
+        `${20 + (index / Math.max(values.length - 1, 1)) * 660},${160 - ((value - min) / (max - min)) * 140}`,
+    )
+    .join(' ');
   return (
     <>
-      <header id="top" className="border-b border-pink-100 bg-white">
-        <div className="page-width flex items-center justify-between py-5">
+      <div className={`chart ${metric.color}`}>
+        {records.length ? (
+          <svg
+            viewBox="0 0 700 190"
+            role="img"
+            aria-label={`แนวโน้ม${metric.title} ${records.length} รายการ ตามลำดับที่รับข้อมูล`}
+          >
+            {[20, 90, 160].map((y) => (
+              <line
+                key={y}
+                x1="20"
+                x2="680"
+                y1={y}
+                y2={y}
+                className="chart-grid"
+              />
+            ))}
+            <polyline
+              points={points}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinejoin="round"
+            />
+            {values.map((value, index) => (
+              <circle
+                key={index}
+                cx={20 + (index / Math.max(values.length - 1, 1)) * 660}
+                cy={160 - ((value - min) / (max - min)) * 140}
+                r="3"
+                fill="currentColor"
+              >
+                <title>
+                  {formatTime(records[index].time)}: {value} {metric.unit}
+                </title>
+              </circle>
+            ))}
+            <text x="20" y="185">
+              {formatTime(records[0].time)}
+            </text>
+            <text x="680" y="185" textAnchor="end">
+              {formatTime(records.at(-1).time)}
+            </text>
+          </svg>
+        ) : (
+          <div className="empty-chart">
+            <span>≋</span>
+            <p>กราฟจะแสดงเมื่อได้รับข้อมูล</p>
+            <small>เชื่อมต่ออุปกรณ์ BLE เพื่อเริ่มต้น</small>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function App() {
+  const [serviceUuid, setServiceUuid] = useState(DEFAULT_SERVICE);
+  const [characteristicUuid, setCharacteristicUuid] = useState(
+    DEFAULT_CHARACTERISTIC,
+  );
+  const [selected, setSelected] = useState(null);
+  const [status, setStatus] = useState('idle');
+  const [records, setRecords] = useState([]);
+  const [received, setReceived] = useState(0);
+  const [invalid, setInvalid] = useState(0);
+  const [raw, setRaw] = useState('');
+  const [dataError, setDataError] = useState('');
+  const [metricIndex, setMetricIndex] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const session = useRef(null);
+  const mounted = useRef(true);
+  const supported = Boolean(navigator.bluetooth && window.isSecureContext);
+  const busy = status === 'scanning' || status === 'connecting';
+  const connected = status === 'connected';
+  const latest = records.at(-1);
+  const stale = connected && latest && now - latest.time > 15000;
+
+  function release() {
+    const current = session.current;
+    session.current = null;
+    if (!current) return;
+    current.characteristic?.removeEventListener(
+      'characteristicvaluechanged',
+      current.onValue,
+    );
+    current.device.removeEventListener(
+      'gattserverdisconnected',
+      current.onDisconnect,
+    );
+    if (current.device.gatt?.connected) current.device.gatt.disconnect();
+  }
+
+  useEffect(() => {
+    mounted.current = true;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      mounted.current = false;
+      clearInterval(timer);
+      release();
+    };
+  }, []);
+
+  async function scan() {
+    if (!supported)
+      return showError(
+        'เปิดหน้านี้ผ่าน HTTPS หรือ localhost ด้วยเบราว์เซอร์ที่รองรับ Web Bluetooth เช่น Chrome หรือ Edge',
+      );
+    try {
+      const service = normalizeUuid(serviceUuid);
+      normalizeUuid(characteristicUuid);
+      setStatus('scanning');
+      const device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: [service],
+      });
+      if (!mounted.current) return;
+      setSelected({
+        device,
+        service,
+        characteristic: normalizeUuid(characteristicUuid),
+      });
+      setStatus('selected');
+    } catch (error) {
+      if (!mounted.current) return;
+      setStatus(selected ? 'selected' : 'idle');
+      if (error.name !== 'NotFoundError') showError(error.message);
+    }
+  }
+
+  async function connect() {
+    if (!selected || busy || connected) return;
+    setStatus('connecting');
+    release();
+    const current = { device: selected.device };
+    session.current = current;
+    current.onDisconnect = () => {
+      if (session.current !== current) return;
+      release();
+      if (mounted.current) setStatus('disconnected');
+    };
+    current.onValue = (event) => {
+      if (session.current !== current || !mounted.current) return;
+      try {
+        // Exactly one complete UTF-8 record per notification. Never combine records.
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(
+          event.target.value,
+        );
+        setRaw(text);
+        const parsed = parseTelemetry(text);
+        const record = { ...parsed, time: Date.now() };
+        setRecords((previous) => [...previous.slice(-99), record]);
+        setReceived((value) => value + 1);
+        setDataError('');
+      } catch (error) {
+        setInvalid((value) => value + 1);
+        setDataError(error.message);
+      }
+    };
+    current.device.addEventListener(
+      'gattserverdisconnected',
+      current.onDisconnect,
+    );
+    try {
+      const server = await current.device.gatt.connect();
+      if (session.current !== current) {
+        if (server.connected) server.disconnect();
+        return;
+      }
+      const service = await server.getPrimaryService(selected.service);
+      const characteristic = await service.getCharacteristic(
+        selected.characteristic,
+      );
+      if (session.current !== current) return;
+      if (
+        !characteristic.properties.notify &&
+        !characteristic.properties.indicate
+      )
+        throw new Error(
+          'Characteristic นี้ไม่รองรับ Notify หรือ Indicate กรุณาตรวจสอบ UUID',
+        );
+      current.characteristic = characteristic;
+      // Reset before subscribing so the first notification is retained.
+      setRecords([]);
+      setReceived(0);
+      setInvalid(0);
+      setRaw('');
+      setDataError('');
+      characteristic.addEventListener(
+        'characteristicvaluechanged',
+        current.onValue,
+      );
+      await characteristic.startNotifications();
+      if (session.current === current && mounted.current)
+        setStatus('connected');
+    } catch (error) {
+      if (session.current !== current) return;
+      release();
+      if (mounted.current) {
+        setStatus('disconnected');
+        showError(
+          `${error.message} — ตรวจสอบว่า UUID ตรงกับเฟิร์มแวร์ อุปกรณ์เปิดอยู่ และไม่ได้เชื่อมต่อกับแอปอื่น`,
+        );
+      }
+    }
+  }
+
+  function disconnect() {
+    release();
+    setStatus('disconnected');
+  }
+  function clearSelection() {
+    release();
+    setSelected(null);
+    setStatus('idle');
+  }
+  function exportCsv() {
+    const quote = (value) => `"${String(value).replace(/"/g, '""')}"`;
+    const content = [
+      'time,soil_humidity,air_humidity,air_temperature,device_name',
+      ...records.map((record) =>
+        [
+          new Date(record.time).toISOString(),
+          record.soil,
+          record.air,
+          record.temperature,
+          /^[=+@\-\t\r]/.test(record.name) ? `'${record.name}` : record.name,
+        ]
+          .map(quote)
+          .join(','),
+      ),
+    ].join('\r\n');
+    const url = URL.createObjectURL(
+      new Blob(['\uFEFF', content], { type: 'text/csv;charset=utf-8;' }),
+    );
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'ble-sensor-data.csv';
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const statusText = {
+    idle: 'ยังไม่เชื่อมต่อ',
+    scanning: 'กำลังเลือกอุปกรณ์',
+    selected: 'พร้อมเชื่อมต่อ',
+    connecting: 'กำลังเชื่อมต่อ',
+    connected: 'เชื่อมต่อแล้ว',
+    disconnected: 'ตัดการเชื่อมต่อแล้ว',
+  }[status];
+
+  return (
+    <>
+      <header className="border-b border-pink-100 bg-white">
+        <div className="page-width flex items-center justify-between gap-4 py-5">
           <a href="#top" className="brand">
-            <span className="brand-icon">&lt;/&gt;</span>Tag
-            <span className="brand-light">Lab</span>
+            <span className="brand-icon">ᛒ</span>
+            <span>
+              Bloom<span className="brand-light">Sense</span>
+            </span>
           </a>
-          <span className="header-label">
-            HTML พื้นฐาน <span className="header-divider">/</span> เรียนรู้ด้วย React
+          <span className={`status-badge ${connected ? 'online' : ''}`}>
+            <i />
+            {statusText}
           </span>
         </div>
       </header>
-      <main className="page-width">
-        <section className="hero">
-          <div className="eyebrow">
-            <span /> A LITTLE CODE, A LOT OF POSSIBILITIES
+      <main id="top" className="page-width dashboard">
+        <section className="dashboard-heading">
+          <div>
+            <p className="eyebrow">YOUR LITTLE CONNECTED GARDEN</p>
+            <h1>
+              รู้จักสวนของคุณ <span className="gradient-text">ให้มากขึ้น.</span>
+            </h1>
+            <p className="muted">ติดตามความชื้นและอุณหภูมิจากอุปกรณ์ BLE แบบเรียลไทม์</p>
           </div>
-          <h1>
-            เริ่มต้นสร้างเว็บ
-            <br />
-            จาก <span className="gradient-text">HTML ทีละแท็ก.</span>
-          </h1>
-          <p className="hero-description">
-            รู้จักหน้าที่ของแท็กพื้นฐาน ดูตัวอย่างโค้ด
-            <br className="hidden sm:block" /> แล้วลองเล่นกับผลลัพธ์จริงได้ในหน้าเดียว
-          </p>
-          <div className="hero-meta">
-            <span>
-              <b>10</b> แท็กพื้นฐาน
-            </span>
-            <span>
-              <b>&lt;/&gt;</b> ตัวอย่างพร้อมใช้
-            </span>
-            <span>
-              <b>✦</b> สำหรับผู้เริ่มต้น
-            </span>
-          </div>
-          <div className="hero-decoration" aria-hidden="true">
-            &lt;hello /&gt;<span>your first line of code.</span>
+          <div className="session-info">
+            <span>ข้อมูลล่าสุด</span>
+            <strong>
+              {latest ? formatTime(latest.time) : 'รอข้อมูลจากอุปกรณ์'}
+            </strong>
+            <small>
+              {latest
+                ? connected
+                  ? stale
+                    ? 'ยังไม่มีข้อมูลใหม่เกิน 15 วินาที'
+                    : 'ข้อมูลจากการเชื่อมต่อปัจจุบัน'
+                  : 'ข้อมูลก่อนตัดการเชื่อมต่อ'
+                : 'ยังไม่มีข้อมูลเซนเซอร์'}
+            </small>
           </div>
         </section>
-        <section aria-labelledby="library-title">
-          <div className="section-heading">
-            <div>
-              <div className="eyebrow small-eyebrow">THE BUILDING BLOCKS</div>
-              <h2 id="library-title">ทำความรู้จักแต่ละแท็ก</h2>
-            </div>
-            <label className="search-box">
-              <span aria-hidden="true">⌕</span>
-              <input
-                aria-label="ค้นหาแท็ก"
-                placeholder="ค้นหาแท็ก เช่น input, หัวข้อ..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
+        {!supported && (
+          <div className="notice" role="status">
+            เบราว์เซอร์นี้ยังใช้ Web Bluetooth ไม่ได้ กรุณาเปิดผ่าน HTTPS หรือ localhost ด้วย
+            Chrome / Edge ที่รองรับ
           </div>
-          <div className="filter-row">
-            <div className="filters" aria-label="หมวดหมู่แท็ก">
-              {['ทั้งหมด', 'ข้อความ', 'โครงสร้าง', 'สื่อและลิงก์', 'ฟอร์ม'].map(
-                (value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={category === value}
-                    onClick={() => setCategory(value)}
-                    className={`filter ${category === value ? 'active' : ''}`}
-                  >
-                    {value}
-                    {value === 'ทั้งหมด' && <span>10</span>}
-                  </button>
-                ),
+        )}
+        <section
+          className="panel connection-panel"
+          aria-labelledby="connection-title"
+        >
+          <div className="section-header">
+            <div>
+              <p className="eyebrow">BLUETOOTH LOW ENERGY</p>
+              <h2 id="connection-title">เชื่อมต่ออุปกรณ์ของคุณ</h2>
+            </div>
+            <span className="step-label">เลือกอุปกรณ์ · Connect · ดูข้อมูล</span>
+          </div>
+          <div className="connection-content">
+            <div className="device-tile">
+              <span className="device-icon">ᛒ</span>
+              <div>
+                <strong>
+                  {selected?.device.name ||
+                    (selected ? 'อุปกรณ์ไม่มีชื่อ' : 'ยังไม่ได้เลือกอุปกรณ์')}
+                </strong>
+                <p>
+                  {connected
+                    ? 'กำลังรับข้อมูลผ่าน Notifications'
+                    : selected
+                      ? 'กด Connect เพื่อเริ่มรับข้อมูล'
+                      : 'ค้นหาและเลือกอุปกรณ์ BLE ที่อยู่ใกล้คุณ'}
+                </p>
+              </div>
+            </div>
+            <div className="connection-actions">
+              <button
+                className="secondary-button"
+                onClick={scan}
+                disabled={busy || connected || !supported}
+              >
+                {status === 'scanning' ? 'กำลังค้นหา…' : 'ค้นหาอุปกรณ์ BLE'}
+              </button>
+              {connected ? (
+                <button className="disconnect-button" onClick={disconnect}>
+                  Disconnect
+                </button>
+              ) : (
+                <button
+                  className="primary-button"
+                  onClick={connect}
+                  disabled={!selected || busy}
+                >
+                  {status === 'connecting' ? 'กำลังเชื่อมต่อ…' : 'Connect'}
+                </button>
               )}
             </div>
-            <span className="result-count" aria-live="polite">
-              แสดง {filtered.length} แท็ก
-            </span>
           </div>
-          <div className="cards">
-            {filtered.map((item) => (
-              <article className="tag-card" key={item.tag}>
-                <div className="card-title">
-                  <h3>{item.tag}</h3>
-                  <span className="category-label">{item.category}</span>
-                </div>
-                <div className="english-name">{item.name}</div>
-                <p className="card-description">{item.description}</p>
-                <div className="code-panel">
-                  <div className="panel-label">
-                    <span className="code-dots">
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                    <span>ตัวอย่างโค้ด</span>
-                    <span>HTML / JSX</span>
-                  </div>
-                  <pre>
-                    <code>{item.code}</code>
-                  </pre>
-                </div>
-                <div className="preview-panel">
-                  <div className="preview-label">
-                    <span /> ผลลัพธ์จริง
-                  </div>
-                  <div className="demo-content">{item.demo}</div>
-                </div>
-                <p className="card-note">
-                  <span aria-hidden="true">✧</span>
-                  {item.note}
-                </p>
-              </article>
-            ))}
-          </div>
-          {filtered.length === 0 && (
-            <div className="empty-state">
-              <h3>ยังไม่พบแท็กที่ค้นหา</h3>
-              <p>ลองค้นหาด้วยชื่อแท็ก หรือเลือกหมวดหมู่อื่น</p>
-              <button
-                className="primary-button"
-                onClick={() => {
-                  setQuery('');
-                  setCategory('ทั้งหมด');
-                }}
-              >
-                แสดงทั้งหมด
-              </button>
+          <details className="settings">
+            <summary>ตั้งค่า BLE UUID</summary>
+            <p>ค่าเริ่มต้นเป็น Nordic UART กรุณาเปลี่ยนให้ตรงกับเฟิร์มแวร์ก่อนค้นหาอุปกรณ์</p>
+            <div className="settings-grid">
+              <label>
+                Service UUID
+                <input
+                  value={serviceUuid}
+                  disabled={busy || connected || Boolean(selected)}
+                  onChange={(event) => setServiceUuid(event.target.value)}
+                  spellCheck="false"
+                />
+              </label>
+              <label>
+                Notify Characteristic UUID
+                <input
+                  value={characteristicUuid}
+                  disabled={busy || connected || Boolean(selected)}
+                  onChange={(event) =>
+                    setCharacteristicUuid(event.target.value)
+                  }
+                  spellCheck="false"
+                />
+              </label>
             </div>
+            {selected && !connected && !busy && (
+              <button className="text-button" onClick={clearSelection}>
+                ยกเลิกการเลือกเพื่อเปลี่ยน UUID
+              </button>
+            )}
+          </details>
+        </section>
+        <div className="metrics-grid">
+          {metrics.map((metric) => (
+            <section className={`metric-card ${metric.color}`} key={metric.key}>
+              <div className="metric-top">
+                <span>{metric.title}</span>
+                <span className="metric-icon">{metric.icon}</span>
+              </div>
+              <div className="metric-value">
+                {latest ? formatNumber(latest[metric.key]) : '—'}
+                <span>{metric.unit}</span>
+              </div>
+              {metric.key !== 'temperature' && (
+                <div
+                  className="meter"
+                  role="meter"
+                  aria-label={metric.title}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  {...(latest
+                    ? { 'aria-valuenow': latest[metric.key] }
+                    : { 'aria-valuetext': 'ยังไม่มีข้อมูล' })}
+                >
+                  <span style={{ width: `${latest?.[metric.key] ?? 0}%` }} />
+                </div>
+              )}
+              <p>
+                {latest
+                  ? connected
+                    ? stale
+                      ? 'รอข้อมูลใหม่ · ค่าล่าสุดที่ได้รับ'
+                      : 'ค่าล่าสุดจากเซนเซอร์'
+                    : 'ค่าล่าสุดก่อนตัดการเชื่อมต่อ'
+                  : 'รอรับข้อมูลจากอุปกรณ์'}
+              </p>
+            </section>
+          ))}
+        </div>
+        <div className="content-grid">
+          <section className="panel">
+            <div className="section-header">
+              <div>
+                <p className="eyebrow">SENSOR TRENDS</p>
+                <h2>แนวโน้มเซนเซอร์</h2>
+              </div>
+              <span className="subtle">ล่าสุด {records.length} / 100 รายการ</span>
+            </div>
+            <div className="chart-tabs" aria-label="เลือกกราฟ">
+              {metrics.map((metric, index) => (
+                <button
+                  key={metric.key}
+                  aria-pressed={metricIndex === index}
+                  className={metricIndex === index ? 'active' : ''}
+                  onClick={() => setMetricIndex(index)}
+                >
+                  {metric.title}
+                </button>
+              ))}
+            </div>
+            <TrendChart records={records} metric={metrics[metricIndex]} />
+            <div className="chart-summary">
+              <span>
+                ต่ำสุด{' '}
+                <b>
+                  {records.length
+                    ? formatNumber(
+                        Math.min(
+                          ...records.map(
+                            (record) => record[metrics[metricIndex].key],
+                          ),
+                        ),
+                      )
+                    : '—'}{' '}
+                  {metrics[metricIndex].unit}
+                </b>
+              </span>
+              <span>
+                สูงสุด{' '}
+                <b>
+                  {records.length
+                    ? formatNumber(
+                        Math.max(
+                          ...records.map(
+                            (record) => record[metrics[metricIndex].key],
+                          ),
+                        ),
+                      )
+                    : '—'}{' '}
+                  {metrics[metricIndex].unit}
+                </b>
+              </span>
+              <span>
+                เฉลี่ย{' '}
+                <b>
+                  {records.length
+                    ? formatNumber(
+                        records.reduce(
+                          (sum, record) =>
+                            sum + record[metrics[metricIndex].key],
+                          0,
+                        ) / records.length,
+                      )
+                    : '—'}{' '}
+                  {metrics[metricIndex].unit}
+                </b>
+              </span>
+            </div>
+          </section>
+          <section className="panel device-details">
+            <p className="eyebrow">DEVICE INSIGHTS</p>
+            <h2>ข้อมูลอุปกรณ์</h2>
+            <div className="detail-item">
+              <span>ชื่อจากข้อมูลเซนเซอร์</span>
+              <strong>{latest?.name || '—'}</strong>
+            </div>
+            <div className="detail-item">
+              <span>ชื่อ Bluetooth</span>
+              <strong>{selected?.device.name || '—'}</strong>
+            </div>
+            <div className="detail-item">
+              <span>ข้อมูลที่รับสำเร็จ</span>
+              <strong>
+                {received} <small>ชุด</small>
+              </strong>
+            </div>
+            <div className="detail-item">
+              <span>ข้อมูลที่ไม่ถูกต้อง</span>
+              <strong>
+                {invalid} <small>ชุด</small>
+              </strong>
+            </div>
+            <div className="protocol-note">
+              <strong>รูปแบบข้อมูล</strong>
+              <code>ความชื้นดิน,ความชื้นอากาศ,อุณหภูมิ,ชื่อ</code>
+              <p>
+                UTF-8 · 1 ชุดต่อ 1 notification
+                <br />
+                เช่น 65,72.5,28.3,Garden-01
+              </p>
+            </div>
+          </section>
+        </div>
+        <section className="panel history-panel">
+          <div className="section-header">
+            <div>
+              <p className="eyebrow">INCOMING DATA</p>
+              <h2>ข้อมูลที่ได้รับล่าสุด</h2>
+            </div>
+            <button
+              className="secondary-button"
+              onClick={exportCsv}
+              disabled={!records.length}
+            >
+              ดาวน์โหลด CSV
+            </button>
+          </div>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>เวลาที่รับ</th>
+                  <th>ชื่ออุปกรณ์</th>
+                  <th>ความชื้นดิน</th>
+                  <th>ความชื้นอากาศ</th>
+                  <th>อุณหภูมิ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {records.length ? (
+                  records
+                    .slice(-10)
+                    .reverse()
+                    .map((record, index) => (
+                      <tr key={`${record.time}-${index}`}>
+                        <td>{formatTime(record.time)}</td>
+                        <td>{record.name}</td>
+                        <td>{formatNumber(record.soil)} %</td>
+                        <td>{formatNumber(record.air)} %</td>
+                        <td>{formatNumber(record.temperature)} °C</td>
+                      </tr>
+                    ))
+                ) : (
+                  <tr>
+                    <td colSpan={5} className="empty-table">
+                      ยังไม่มีข้อมูล · กดค้นหาอุปกรณ์ BLE แล้ว Connect เพื่อเริ่มต้น
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="raw-data">
+            <span>RAW DATA</span>
+            <code>{raw || 'รอรับ notification…'}</code>
+          </div>
+          {dataError && (
+            <p className="data-error" role="status">
+              ข้ามข้อมูลที่ไม่ถูกต้อง: {dataError} — ค่าบนแดชบอร์ดยังคงเป็นชุดล่าสุดที่ถูกต้อง
+            </p>
           )}
         </section>
-        <aside className="closing-note">
-          <span className="closing-icon">&lt;/&gt;</span>
-          <div>
-            <h2>ทุกเว็บที่ยอดเยี่ยม เริ่มจากแท็กเล็ก ๆ</h2>
-            <p>HTML สร้างโครงสร้าง · CSS เติมสไตล์ · React เพิ่มการโต้ตอบ</p>
-          </div>
-          <a href="#top">กลับด้านบน ↑</a>
-        </aside>
       </main>
       <footer className="page-width">
-        <span>
-          TagLab <span className="footer-dot">✦</span> พื้นที่เล็ก ๆ สำหรับการเรียนรู้
-        </span>
-        <span>Built with React & Tailwind CSS</span>
+        <span>BloomSense · ใกล้ชิดธรรมชาติ ผ่านข้อมูล</span>
+        <span>React + Web Bluetooth · ข้อมูลเก็บเฉพาะในหน้านี้</span>
       </footer>
     </>
   );
