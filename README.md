@@ -9,6 +9,12 @@ npm run dev
 
 เปิด localhost ที่ Vite แสดง ด้วยเบราว์เซอร์ที่รองรับ Web Bluetooth (เช่น Chrome / Edge บนระบบที่รองรับ) เมื่อเผยแพร่ต้องใช้ HTTPS และอนุญาต Bluetooth ในระบบ
 
+## เปิดผ่านเครือข่ายระหว่างพัฒนา
+
+`npm run dev` เปิดรับการเชื่อมต่อบนทุก network interface (`0.0.0.0`) อุปกรณ์ที่อยู่เครือข่ายเดียวกันสามารถเปิด URL ในบรรทัด `Network` ที่ Vite แสดง เช่น `http://192.168.1.10:5173` หาก dev server เปิดอยู่ก่อนแก้ config ให้เริ่มใหม่
+
+การเปิดผ่าน HTTP ด้วย LAN IP ใช้ดูหน้าเว็บได้ แต่ Web Bluetooth ต้องใช้ secure context จึงต้องเปิดผ่าน HTTPS ที่เบราว์เซอร์เชื่อถือเพื่อเชื่อมต่อ BLE จากเครื่องอื่น (`localhost` ใช้ได้เฉพาะเครื่องที่เปิด dev server)
+
 ## เชื่อมต่อ
 
 1. เปิด “ตั้งค่า BLE UUID” และกรอก Service UUID กับ Notify Characteristic UUID ให้ตรงกับเฟิร์มแวร์
