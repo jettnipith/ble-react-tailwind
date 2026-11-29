@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeUuid, parseTelemetry } from './telemetry.js';
+import {
+  normalizeUuid,
+  parseTelemetry,
+  inspectNotification,
+} from './telemetry.js';
 
 test('parses the actual notification protocol including Thai names', () => {
   assert.deepEqual(parseTelemetry('65,72.5,28.3,สวนหน้าบ้าน'), {
@@ -57,4 +61,32 @@ test('normalizes custom and short UUIDs before requesting permission', () => {
     '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
   );
   assert.throws(() => normalizeUuid('not-a-uuid'));
+});
+
+test('raw diagnostics preserve failed packets and exact view bytes', () => {
+  const bytes = new Uint8Array([99, 0x6f, 0x6c, 99]);
+  const result = inspectNotification(new DataView(bytes.buffer, 1, 2));
+  assert.equal(result.text, 'ol');
+  assert.equal(result.hex, '6f 6c');
+  assert.equal(result.byteLength, 2);
+  assert.ok(result.error);
+  assert.equal(result.parsed, null);
+});
+test('raw diagnostics expose invalid UTF-8 and empty notifications', () => {
+  const result = inspectNotification(
+    new DataView(new Uint8Array([0xff]).buffer),
+  );
+  assert.equal(result.hex, 'ff');
+  assert.match(result.error, /UTF-8/);
+  assert.equal(
+    inspectNotification(new DataView(new ArrayBuffer(0))).byteLength,
+    0,
+  );
+});
+test('raw diagnostics retain escaped characters and valid parsed data', () => {
+  const bytes = new TextEncoder().encode('65,72.5,28.3,สวน\r\n');
+  const result = inspectNotification(new DataView(bytes.buffer));
+  assert.equal(result.parsed.name, 'สวน');
+  assert.equal(result.error, '');
+  assert.ok(result.text.endsWith('\r\n'));
 });

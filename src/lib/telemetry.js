@@ -40,3 +40,31 @@ export function normalizeUuid(value) {
   if (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(text)) return text;
   throw new Error('กรุณากรอก UUID แบบ 16-bit, 32-bit หรือ 128-bit ให้ถูกต้อง');
 }
+
+// Preserve the exact DataView slice, including invalid UTF-8, for diagnostics.
+export function inspectNotification(value) {
+  const bytes = new Uint8Array(
+    value.buffer,
+    value.byteOffset,
+    value.byteLength,
+  );
+  const result = {
+    byteLength: bytes.byteLength,
+    hex: Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(
+      ' ',
+    ),
+    text: new TextDecoder('utf-8').decode(bytes),
+    parsed: null,
+    error: '',
+  };
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    result.parsed = parseTelemetry(text);
+  } catch (error) {
+    result.error =
+      error instanceof TypeError
+        ? 'ข้อมูลไม่ใช่ UTF-8 ที่ถูกต้อง ตรวจสอบ HEX ด้านบน'
+        : error.message;
+  }
+  return result;
+}

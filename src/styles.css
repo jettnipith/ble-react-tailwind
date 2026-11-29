@@ -680,3 +680,82 @@ footer {
     transition: none !important;
   }
 }
+
+.notification-panel {
+  margin-bottom: 24px;
+}
+.raw-help {
+  font-size: 12px;
+  color: #927b9f;
+  margin-block: 10px;
+  overflow-wrap: anywhere;
+}
+.raw-empty {
+  padding: 24px 16px;
+  background: #faf6fc;
+  border-radius: 8px;
+  color: #967da4;
+  font-size: 14px;
+}
+.notification-list {
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid #eee2f3;
+  border-radius: 9px;
+}
+.notification-item {
+  padding: 16px;
+  border-bottom: 1px solid #eee2f3;
+}
+.notification-item:last-child {
+  border-bottom: none;
+}
+.packet-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: #96849f;
+  margin-bottom: 10px;
+}
+.packet-heading > span:last-child {
+  margin-left: auto;
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+.packet-invalid {
+  background: #fff0e8;
+  color: #b36332;
+}
+.packet-valid {
+  background: #eaf7ef;
+  color: #287854;
+}
+.packet-field {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  margin-block: 6px;
+}
+.packet-field > span {
+  font-size: 11px;
+  color: #ab8cb7;
+  width: 64px;
+  flex-shrink: 0;
+}
+.packet-field pre,
+.packet-field code {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  color: #604b70;
+}
+.packet-error {
+  font-size: 13px;
+  color: #ba683e;
+  margin-top: 10px;
+}

@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Swal from 'sweetalert2';
-import { normalizeUuid, parseTelemetry } from './lib/telemetry';
+import { inspectNotification } from './lib/telemetry';
 import './styles.css';
 
-const DEFAULT_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-const DEFAULT_CHARACTERISTIC = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+// Sensor profile from the device's advertised GATT services.
+const SENSOR_SERVICE = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
+const SENSOR_CHARACTERISTIC = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
 const metrics = [
   { key: 'soil', title: 'ความชื้นของดิน', unit: '%', icon: '◒', color: 'purple' },
   { key: 'air', title: 'ความชื้นอากาศ', unit: '%', icon: '≋', color: 'pink' },
@@ -98,16 +99,12 @@ function TrendChart({ records, metric }) {
 }
 
 function App() {
-  const [serviceUuid, setServiceUuid] = useState(DEFAULT_SERVICE);
-  const [characteristicUuid, setCharacteristicUuid] = useState(
-    DEFAULT_CHARACTERISTIC,
-  );
   const [selected, setSelected] = useState(null);
   const [status, setStatus] = useState('idle');
   const [records, setRecords] = useState([]);
   const [received, setReceived] = useState(0);
   const [invalid, setInvalid] = useState(0);
-  const [raw, setRaw] = useState('');
+  const [notifications, setNotifications] = useState([]);
   const [dataError, setDataError] = useState('');
   const [metricIndex, setMetricIndex] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -150,18 +147,16 @@ function App() {
         'เปิดหน้านี้ผ่าน HTTPS หรือ localhost ด้วยเบราว์เซอร์ที่รองรับ Web Bluetooth เช่น Chrome หรือ Edge',
       );
     try {
-      const service = normalizeUuid(serviceUuid);
-      normalizeUuid(characteristicUuid);
       setStatus('scanning');
       const device = await navigator.bluetooth.requestDevice({
         acceptAllDevices: true,
-        optionalServices: [service],
+        optionalServices: [SENSOR_SERVICE],
       });
       if (!mounted.current) return;
       setSelected({
         device,
-        service,
-        characteristic: normalizeUuid(characteristicUuid),
+        service: SENSOR_SERVICE,
+        characteristic: SENSOR_CHARACTERISTIC,
       });
       setStatus('selected');
     } catch (error) {
@@ -184,20 +179,22 @@ function App() {
     };
     current.onValue = (event) => {
       if (session.current !== current || !mounted.current) return;
-      try {
-        // Exactly one complete UTF-8 record per notification. Never combine records.
-        const text = new TextDecoder('utf-8', { fatal: true }).decode(
-          event.target.value,
-        );
-        setRaw(text);
-        const parsed = parseTelemetry(text);
-        const record = { ...parsed, time: Date.now() };
-        setRecords((previous) => [...previous.slice(-99), record]);
+      // Capture bytes before parsing so malformed / non-UTF-8 packets stay visible.
+      const packet = {
+        ...inspectNotification(event.target.value),
+        time: Date.now(),
+      };
+      setNotifications((previous) => [packet, ...previous].slice(0, 50));
+      if (packet.error) {
+        setInvalid((value) => value + 1);
+        setDataError(packet.error);
+      } else {
+        setRecords((previous) => [
+          ...previous.slice(-99),
+          { ...packet.parsed, time: packet.time },
+        ]);
         setReceived((value) => value + 1);
         setDataError('');
-      } catch (error) {
-        setInvalid((value) => value + 1);
-        setDataError(error.message);
       }
     };
     current.device.addEventListener(
@@ -219,15 +216,13 @@ function App() {
         !characteristic.properties.notify &&
         !characteristic.properties.indicate
       )
-        throw new Error(
-          'Characteristic นี้ไม่รองรับ Notify หรือ Indicate กรุณาตรวจสอบ UUID',
-        );
+        throw new Error('อุปกรณ์นี้ไม่รองรับการส่งข้อมูลเซนเซอร์แบบเรียลไทม์');
       current.characteristic = characteristic;
       // Reset before subscribing so the first notification is retained.
       setRecords([]);
       setReceived(0);
       setInvalid(0);
-      setRaw('');
+      setNotifications([]);
       setDataError('');
       characteristic.addEventListener(
         'characteristicvaluechanged',
@@ -242,7 +237,7 @@ function App() {
       if (mounted.current) {
         setStatus('disconnected');
         showError(
-          `${error.message} — ตรวจสอบว่า UUID ตรงกับเฟิร์มแวร์ อุปกรณ์เปิดอยู่ และไม่ได้เชื่อมต่อกับแอปอื่น`,
+          `${error.message} — กรุณาเลือกอุปกรณ์เซนเซอร์ของคุณ ตรวจสอบว่าอุปกรณ์เปิดอยู่ และตัดการเชื่อมต่อจากแอปมือถือก่อนลองใหม่`,
         );
       }
     }
@@ -251,11 +246,6 @@ function App() {
   function disconnect() {
     release();
     setStatus('disconnected');
-  }
-  function clearSelection() {
-    release();
-    setSelected(null);
-    setStatus('idle');
   }
   function exportCsv() {
     const quote = (value) => `"${String(value).replace(/"/g, '""')}"`;
@@ -389,37 +379,72 @@ function App() {
               )}
             </div>
           </div>
-          <details className="settings">
-            <summary>ตั้งค่า BLE UUID</summary>
-            <p>ค่าเริ่มต้นเป็น Nordic UART กรุณาเปลี่ยนให้ตรงกับเฟิร์มแวร์ก่อนค้นหาอุปกรณ์</p>
-            <div className="settings-grid">
-              <label>
-                Service UUID
-                <input
-                  value={serviceUuid}
-                  disabled={busy || connected || Boolean(selected)}
-                  onChange={(event) => setServiceUuid(event.target.value)}
-                  spellCheck="false"
-                />
-              </label>
-              <label>
-                Notify Characteristic UUID
-                <input
-                  value={characteristicUuid}
-                  disabled={busy || connected || Boolean(selected)}
-                  onChange={(event) =>
-                    setCharacteristicUuid(event.target.value)
-                  }
-                  spellCheck="false"
-                />
-              </label>
+        </section>
+        <section
+          className="panel notification-panel"
+          aria-labelledby="raw-title"
+        >
+          <div className="section-header">
+            <div>
+              <p className="eyebrow">LIVE NOTIFICATIONS</p>
+              <h2 id="raw-title">ข้อมูลดิบจาก BLE</h2>
             </div>
-            {selected && !connected && !busy && (
-              <button className="text-button" onClick={clearSelection}>
-                ยกเลิกการเลือกเพื่อเปลี่ยน UUID
-              </button>
-            )}
-          </details>
+            <span className="subtle" aria-live="polite">
+              รับแล้ว {received + invalid} · ผ่าน {received} · ไม่ผ่าน {invalid}
+            </span>
+          </div>
+          <p className="raw-help">
+            แสดงทุก notification แม้ parse ไม่ผ่าน · ล่าสุด 50 ชุด · ใหม่สุดอยู่ด้านบน
+          </p>
+          {notifications.length === 0 ? (
+            <p className="raw-empty">
+              {connected
+                ? 'เชื่อมต่อแล้ว กำลังรอ notification แรกจากอุปกรณ์…'
+                : 'ยังไม่ได้รับ notification — เลือกอุปกรณ์และกด Connect'}
+            </p>
+          ) : (
+            <div className="notification-list">
+              {notifications.map((packet, index) => (
+                <article
+                  className="notification-item"
+                  key={`${packet.time}-${index}`}
+                >
+                  <div className="packet-heading">
+                    <time>{formatTime(packet.time)}</time>
+                    <span>{packet.byteLength} bytes</span>
+                    <span
+                      className={
+                        packet.error ? 'packet-invalid' : 'packet-valid'
+                      }
+                    >
+                      {packet.error ? 'Parse ไม่ผ่าน' : 'Parse สำเร็จ'}
+                    </span>
+                  </div>
+                  <div className="packet-field">
+                    <span>TEXT</span>
+                    <pre>
+                      {packet.text.length ? packet.text : '(ข้อความว่าง)'}
+                    </pre>
+                  </div>
+                  <div className="packet-field">
+                    <span>ESCAPED</span>
+                    <code>{JSON.stringify(packet.text)}</code>
+                  </div>
+                  <div className="packet-field">
+                    <span>HEX</span>
+                    <code>{packet.hex || '(ไม่มี bytes)'}</code>
+                  </div>
+                  {packet.error && (
+                    <p className="packet-error">{packet.error}</p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+          <p className="raw-help">
+            รูปแบบที่แดชบอร์ดรองรับ: <code>65,72.5,28.3,Garden-01</code> (1 ชุดต่อ
+            notification)
+          </p>
         </section>
         <div className="metrics-grid">
           {metrics.map((metric) => (
@@ -611,10 +636,7 @@ function App() {
               </tbody>
             </table>
           </div>
-          <div className="raw-data">
-            <span>RAW DATA</span>
-            <code>{raw || 'รอรับ notification…'}</code>
-          </div>
+
           {dataError && (
             <p className="data-error" role="status">
               ข้ามข้อมูลที่ไม่ถูกต้อง: {dataError} — ค่าบนแดชบอร์ดยังคงเป็นชุดล่าสุดที่ถูกต้อง
