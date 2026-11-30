@@ -11,9 +11,27 @@ npm run dev
 
 ## เปิดผ่านเครือข่ายระหว่างพัฒนา
 
-`npm run dev` เปิดรับการเชื่อมต่อบนทุก network interface (`0.0.0.0`) อุปกรณ์ที่อยู่เครือข่ายเดียวกันสามารถเปิด URL ในบรรทัด `Network` ที่ Vite แสดง เช่น `http://192.168.1.10:5173` หาก dev server เปิดอยู่ก่อนแก้ config ให้เริ่มใหม่
+`npm run dev` เปิดรับการเชื่อมต่อบนทุก network interface (`0.0.0.0`) อุปกรณ์ที่อยู่เครือข่ายเดียวกันสามารถเปิด URL ในบรรทัด `Network` ที่ Vite แสดง เช่น `https://192.168.1.10:5173` หาก dev server เปิดอยู่ก่อนแก้ config ให้เริ่มใหม่
 
-การเปิดผ่าน HTTP ด้วย LAN IP ใช้ดูหน้าเว็บได้ แต่ Web Bluetooth ต้องใช้ secure context จึงต้องเปิดผ่าน HTTPS ที่เบราว์เซอร์เชื่อถือเพื่อเชื่อมต่อ BLE จากเครื่องอื่น (`localhost` ใช้ได้เฉพาะเครื่องที่เปิด dev server)
+### HTTPS
+
+`npm run dev` เปิด HTTPS อัตโนมัติทั้ง localhost และ Network URL โดยใช้ `@vitejs/plugin-basic-ssl` หากยังไม่ได้ตั้งใบรับรองของตัวเอง เบราว์เซอร์จะแจ้งเตือนเพราะเป็น self-signed certificate การกดข้ามคำเตือนไม่รับประกันว่า Web Bluetooth จะทำงาน ต้องใช้ใบรับรองที่เบราว์เซอร์เชื่อถือ
+
+สำหรับ BLE ผ่าน LAN ให้สร้างใบรับรองด้วย mkcert บน Mac (เปลี่ยน `192.168.1.10` เป็น IP ของเครื่องนี้ที่แสดงใน Network URL):
+
+```sh
+brew install mkcert
+mkcert -install
+mkdir -p .certs
+mkcert -key-file .certs/dev-key.pem -cert-file .certs/dev.pem localhost 127.0.0.1 ::1 192.168.1.10
+npm run dev
+```
+
+`mkcert -install` เพิ่ม CA สำหรับพัฒนาใน trust store ของเครื่อง และอาจขอรหัสผ่านผู้ดูแลระบบ Vite จะอ่าน `.certs/dev-key.pem` และ `.certs/dev.pem` อัตโนมัติเมื่อเริ่มใหม่ ไฟล์ใน `.certs/` ถูก gitignore แล้ว หาก IP เปลี่ยนให้สร้างใบรับรองใหม่
+
+สำหรับเครื่องอื่นหรือมือถือ ต้องติดตั้งและเชื่อถือ **rootCA.pem** จากโฟลเดอร์ที่ `mkcert -CAROOT` แสดงบนอุปกรณ์ที่ใช้เปิดเว็บด้วย ห้ามส่งต่อ `rootCA-key.pem` หรือ private key เบราว์เซอร์บนอุปกรณ์นั้นต้องรองรับ Web Bluetooth ด้วย
+
+อ้างอิง: https://vite.dev/config/server-options#server-https และ https://github.com/FiloSottile/mkcert
 
 ## เชื่อมต่อ
 
